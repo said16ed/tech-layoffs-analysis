@@ -34,14 +34,13 @@ GROUP BY country;
 -- QUESTION 4
 
 
-SELECT
-    company,
-    MAX(funds_raised) AS capital_recaudado,
-    SUM(total_laid_off) AS total_despidos
+SELECT company,
+       MAX(CAST(NULLIF(funds_raised, '') AS DECIMAL(12,2))) AS capital_recaudado,
+       SUM(total_laid_off) AS total_despidos
 FROM layoffs_staging2
 WHERE company <> ''
-  AND total_laid_off IS NOT NULL
-  AND funds_raised IS NOT NULL
+  AND total_laid_off <> ''
+  AND funds_raised <> ''
 GROUP BY company
 ORDER BY capital_recaudado DESC;
 
