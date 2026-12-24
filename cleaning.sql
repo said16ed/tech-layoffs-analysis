@@ -36,9 +36,6 @@ WHERE row_num >1;
 ALTER TABLE layoffs_staging
 DROP COLUMN date_added;
 
-DELETE
-FROM duplicate_cte
-WHERE row_num > 1;
 
 
 CREATE TABLE `layoffs_staging2` (
@@ -64,7 +61,11 @@ ROW_NUMBER() OVER(
 PARTITION BY company, location, total_laid_off, `date`, percentage_laid_off, industry, stage, funds_raised, country ) AS row_num
 FROM layoffs_staging;
 
+DELETE FROM layoffs_staging2
+WHERE row_num > 1;
 
+DELETE FROM layoffs_staging2
+WHERE total_laid_off = '' AND percentage_laid_off = '';
 
 -- Standardizing data
 
