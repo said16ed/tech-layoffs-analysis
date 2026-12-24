@@ -187,7 +187,7 @@ Several companies laid off **100%** of their staff, meaning their whole workforc
 
 The dashboard summarizes **946K layoffs** across **2,620 companies**, with a year filter.
 
-![dashboard](images/dashboard.png)
+<img width="971" height="536" alt="image" src="https://github.com/user-attachments/assets/2bf1e1ba-43cf-4184-935e-ae771dd95707" />
 
 ---
 
