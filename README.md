@@ -1,231 +1,208 @@
 <img width="1983" height="793" alt="Panoramico GitHub" src="https://github.com/user-attachments/assets/d26d80ab-5163-441f-bdb4-0d83c2e34dff" />
 
+# Tech Layoffs Analysis 2020–2026
 
-# Tech Layoffs Analysis 2020–2023
+## 1. Project Overview
 
-## 1. Introduction
-
-The technology sector experienced significant workforce reductions between 2020 and 2023. This project analyzes global layoff data to understand how workforce reductions varied across companies, industries, countries, and time periods.
-
-The analysis aims to identify relevant workforce trends that can support benchmarking and provide insights for strategic planning and Human Resources (HR) analysis.
+This project analyzes global tech layoffs reported between 2020 and 2026 to understand how workforce reductions varied across companies, industries, countries and time periods. It uses **MySQL** for cleaning and analysis and **Power BI** for visualization.
 
 ---
 
 ## 2. Business Problem
 
-Organizations need to understand how workforce reductions have evolved across industries and markets in order to identify trends, compare companies, and better understand changes in the technology sector.
+Organizations need to understand how layoffs have evolved across industries and markets in order to benchmark companies and support HR strategic planning. This project answers five questions:
 
-This project seeks to answer the following questions:
-
-- Which industries experienced the highest number of layoffs?
-- During which periods were layoffs highest?
-- Which countries recorded the highest number of layoffs?
-- Which companies experienced the largest workforce reductions?
-- Which companies had raised the most funding in the dataset?
-
-### Objective
-
-Analyze global technology layoffs from 2020 to 2023 by company, industry, country, and time period to identify key workforce trends and provide insights that can support strategic and workforce planning.
+1. Which industries had the most layoffs, and how many companies were affected in each?
+2. How did layoffs evolve by year and month, and when did they peak?
+3. Which countries had the most layoffs?
+4. Is there a relationship between the funds a company raised and the number of people it laid off?
+5. Which companies laid off the highest percentage of their staff, and what funding stage were they in?
 
 ---
 
 ## 3. Dataset
 
-This project uses a layoffs dataset published by Alex The Analyst on GitHub for educational and portfolio development purposes.
+Source: [Layoffs dataset on Kaggle](https://www.kaggle.com/datasets/swaptr/layoffs-2022)
 
-The dataset contains the following fields:
-
-- `company`
-- `location`
-- `industry`
-- `total_laid_off`
-- `percentage_laid_off`
-- `date`
-- `stage`
-- `country`
-- `funds_raised_millions`
-
-The dataset covers layoffs reported between 2020 and 2023.
-
-**Dataset:** [https://github.com/AlexTheAnalyst/MySQL-YouTube-Series/blob/main/layoffs.csv]
-
-### Tools
-
-- Microsoft Excel
-- MySQL
-- Power BI
+| Column | Description |
+|---|---|
+| `company` | Company that carried out the layoffs |
+| `location` | City or area of the office |
+| `industry` | Company sector |
+| `total_laid_off` | Number of employees laid off in that report |
+| `percentage_laid_off` | Share of the workforce laid off (0.15 = 15%) |
+| `date` | Date the layoff was reported |
+| `stage` | Funding stage (Seed, Series A, Post-IPO, etc.) |
+| `country` | Country where the layoff took place |
+| `funds_raised` | Total capital raised, in millions of USD |
 
 ---
 
 ## 4. Data Cleaning
 
-The data cleaning process was performed using SQL.
-
-### Cleaning Steps
-
-1. Create a staging table
-2. Identify duplicate records
-3. Remove duplicate records
-4. Validate the cleaned dataset
-
-### Staging Table
-
-A staging table was created to preserve the original dataset and perform cleaning operations safely.
+Duplicates were removed, company names trimmed and dates converted to `DATE`. Rows with neither a layoff count nor a percentage were deleted because their magnitude cannot be measured.
 
 ```sql
-CREATE TABLE layoffs_staging 
-LIKE layoffs;
+-- 1. Staging table (keeps the raw data untouched)
+CREATE TABLE layoffs_staging LIKE layoffs;
+INSERT INTO layoffs_staging SELECT * FROM layoffs;
 
-INSERT layoffs_staging
-SELECT *
-FROM layoffs;
+-- 2. Second staging table with a row number to find duplicates
+CREATE TABLE layoffs_staging2 (
+  company TEXT, location TEXT, total_laid_off TEXT, `date` TEXT,
+  percentage_laid_off TEXT, industry TEXT, stage TEXT,
+  funds_raised TEXT, country TEXT, row_num INT
+);
+
+INSERT INTO layoffs_staging2
+SELECT *, ROW_NUMBER() OVER (
+  PARTITION BY company, location, total_laid_off, `date`,
+  percentage_laid_off, industry, stage, funds_raised, country
+) AS row_num
+FROM layoffs_staging;
+
+DELETE FROM layoffs_staging2 WHERE row_num > 1;
+
+-- 3. Standardize text and dates
+UPDATE layoffs_staging2 SET company = TRIM(company);
+
+UPDATE layoffs_staging2 SET `date` = STR_TO_DATE(`date`, '%m/%d/%Y');
+ALTER TABLE layoffs_staging2 MODIFY COLUMN `date` DATE;
+
+-- 4. Remove rows with neither a layoff count nor a percentage
+DELETE FROM layoffs_staging2
+WHERE total_laid_off = '' AND percentage_laid_off = '';
+
+ALTER TABLE layoffs_staging2 DROP COLUMN row_num;
 ```
 
-###  Duplicate Detection
-ROW_NUMBER() and PARTITION BY were used to identify duplicate records based on company, location, industry, layoffs, percentage, date, stage, country, and funding.
+---
 
+## 5. Exploratory Data Analysis
 
-```sql
-WITH duplicate_cte AS
-(
-    SELECT *,
-        ROW_NUMBER() OVER(
-            PARTITION BY company, location, industry,
-            total_laid_off, percentage_laid_off,
-            `date`, stage, country,
-            funds_raised_millions
-        ) AS row_num
-    FROM layoffs_staging
-)
-SELECT *
-FROM duplicate_cte
-WHERE row_num > 1;
-```
-<img width="2401" height="1350" alt="01" src="https://github.com/user-attachments/assets/5673e7f3-cbb6-4ad8-84c2-b16ba7e68850" />
-
-###  Duplicate Removal
-Duplicate records were removed while retaining the first occurrence of each duplicated group.
+### Which industries had the most layoffs, and how many companies were affected in each?
 
 ```sql
-DELETE
+SELECT industry,
+       SUM(total_laid_off) AS total_layoffs,
+       COUNT(DISTINCT company) AS companies_affected
 FROM layoffs_staging2
-WHERE row_num > 1;
-```
-
-##  5. SQL Analysis
-After cleaning the dataset, SQL was used to perform exploratory analysis and identify key patterns.
-
-### Total Layoffs
-The maximum number of layoffs recorded in a single company entry was 12000, while the maximum value of percentage_laid_off was 100%.
-<img width="2401" height="1350" alt="02" src="https://github.com/user-attachments/assets/a84aecc7-15b9-4e18-b044-2484f389b492" />
-
-
-### Layoffs by Industry
-Question: Which industries experienced the highest number of layoffs?
-The industries with the highest number of layoffs included:
-Consumer
-Retail
-Other
-
-```sql
-SELECT industry, SUM(total_laid_off)
-FROM layoffs_staging2
+WHERE industry IS NOT NULL AND industry <> ''
 GROUP BY industry
-ORDER BY 2 DESC;
+ORDER BY total_layoffs DESC;
 ```
-<img width="2401" height="1350" alt="03" src="https://github.com/user-attachments/assets/319eeee2-aaf1-4e8e-8331-bbd130d511f3" />
 
+| Industry | Total layoffs | Companies affected |
+|---|---|---|
+| Other | 117,095 | 174 |
+| Retail | 110,158 | 208 |
+| Hardware | 107,032 | 39 |
+| Consumer | 100,625 | 153 |
+| Finance | 69,531 | 337 |
 
+Excluding the catch-all category *Other* (117,095 layoffs, 174 companies), **Retail** had the most layoffs, followed by Hardware and Consumer. **Finance** had the most companies affected (337). Hardware stands out: a high total concentrated in only 39 companies.
 
-### Layoffs by Company
-Question: Which companies experienced the largest workforce reductions?
-The companies with the highest total layoffs included:
+### How did layoffs evolve by year and month, and when did they peak?
 
 ```sql
-SELECT company, SUM(total_laid_off)
+-- By year
+SELECT YEAR(`date`) AS year, SUM(total_laid_off) AS total_layoffs
 FROM layoffs_staging2
-GROUP BY company
-ORDER BY 2 DESC;
-```
-<img width="2401" height="1350" alt="04" src="https://github.com/user-attachments/assets/10e3f539-6133-49f8-9c7d-c0bedfecdd93" />
-
-
-### Top 5 Companies by Year
-CTEs and DENSE_RANK() were used to identify the top five companies by layoffs for each year.
-
-```sql
-DENSE_RANK() OVER (
-    PARTITION BY years
-    ORDER BY total_laid_off DESC
-) AS Ranking
-```
-
-<img width="2401" height="1350" alt="05" src="https://github.com/user-attachments/assets/ccfc7301-bc9b-4162-a3ff-1fd8cec71129" />
-
-
-### Layoffs by Country
-Question: Which countries recorded the highest number of layoffs?
-The countries with the highest number of layoffs included:
-United States
-India
-Netherlands
-
-```sql
-SELECT country, SUM(total_laid_off)
-FROM layoffs_staging2
-GROUP BY country
-ORDER BY 2 DESC;
-```
-<img width="2401" height="1350" alt="06" src="https://github.com/user-attachments/assets/9b1f57d9-2bc0-4d9a-a10e-44b294f5efc3" />
-
-
-### Layoffs Over Time
-Question: During which years were layoffs highest?
-
-```sql
-SELECT YEAR(`date`), SUM(total_laid_off)
-FROM layoffs_staging2
+WHERE `date` IS NOT NULL
 GROUP BY YEAR(`date`)
-ORDER BY 1 DESC;
+ORDER BY year;
+
+-- Peak months
+SELECT YEAR(`date`) AS year, MONTHNAME(`date`) AS month,
+       SUM(total_laid_off) AS total_layoffs
+FROM layoffs_staging2
+WHERE `date` IS NOT NULL
+GROUP BY YEAR(`date`), MONTH(`date`), MONTHNAME(`date`)
+ORDER BY total_layoffs DESC;
 ```
 
-The total layoffs by year were: 
+| Month | Total layoffs |
+|---|---|
+| January 2023 | 89,709 |
+| November 2022 | 53,594 |
+| February 2023 | 40,002 |
+| March 2023 | 37,963 |
+| January 2024 | 34,137 |
 
-<img width="2401" height="1350" alt="07" src="https://github.com/user-attachments/assets/20541a58-b0f3-4811-9a27-4575bb80f313" />
+The highest peak was **January 2023**. The four largest months fall between November 2022 and March 2023.
 
+### Which countries had the most layoffs?
 
-## 6. Power BI Dashboard
-The cleaned and analyzed data was used to create an interactive Power BI dashboard.
-The dashboard allows users to explore layoffs by:
--Year
--Industry
--Company
--Country
--Time period
+```sql
+SELECT country, SUM(total_laid_off) AS total_layoffs
+FROM layoffs_staging2
+WHERE country IS NOT NULL AND country <> ''
+GROUP BY country
+ORDER BY total_layoffs DESC;
+```
 
-<img width="2401" height="1350" alt="08" src="https://github.com/user-attachments/assets/053f700e-770a-42c1-987e-64d425f10e84" />
+| Country | Total layoffs |
+|---|---|
+| United States | 669,839 |
+| India | 69,939 |
+| Germany | 32,343 |
+| United Kingdom | 23,944 |
+| Netherlands | 22,375 |
 
+The **United States** leads by a wide margin, with about 71% of all reported layoffs, followed by India and Germany.
 
-##  7. Key Insights
+### Is there a relationship between the funds a company raised and the number of people it laid off?
 
-Consumer, Retail, and Other were among the industries with the highest number of layoffs during the 2020–2023 period.
-Amazon recorded the highest total number of layoffs, with 18,150 employees affected, followed by Google with 12,000 and Meta with 11,000.
+```sql
+SELECT company,
+       MAX(CAST(NULLIF(funds_raised, '') AS DECIMAL(12,2))) AS funds_raised_musd,
+       SUM(total_laid_off) AS total_layoffs
+FROM layoffs_staging2
+WHERE company <> ''
+  AND total_laid_off <> ''
+  AND funds_raised <> ''
+GROUP BY company
+ORDER BY funds_raised_musd DESC;
+```
 
-The companies with the highest number of layoffs varied significantly by year. In 2020, Uber ranked first, followed by Booking.com, Groupon, Swiggy, and Airbnb.
+The scatter plot (logarithmic scale on both axes) shows a **positive relationship**: companies that raised more money tend to report more layoffs. The spread is wide, so funding alone does not explain the size of a layoff, and this does not imply causation.
 
-- In 2021, ByteDance ranked first, followed by Katerra, Zillow, Instacart, and White Hat Jr.
-- In 2022, Meta ranked first, followed by Amazon, Cisco, Peloton, and a tie between Carvana and Philips.
-- In 2023, Google ranked first, followed by Microsoft, Ericsson, Amazon, and a tie between Salesforce and Dell.
+### Which companies laid off the highest percentage of their staff, and what funding stage were they in?
 
-The companies most affected by layoffs changed from year to year, indicating that workforce reductions were not concentrated in a single company throughout the entire period.
+```sql
+SELECT stage, company, MAX(percentage_laid_off) AS percentage
+FROM layoffs_staging2
+WHERE stage NOT IN ('', 'Unknown')
+  AND company <> ''
+  AND percentage_laid_off <> ''
+GROUP BY stage, company
+ORDER BY percentage DESC;
+```
+
+Several companies laid off **100%** of their staff, meaning their whole workforce. Examples include Dark, Pesto and Satvacart (all Seed stage), but the list also includes later stages such as Series C and Post-IPO.
+
+---
+
+## 6. Dashboard
+
+The dashboard summarizes **946K layoffs** across **2,620 companies**, with a year filter.
+
+![Dashboard](images/dashboard.png)
+
+---
+
+## 7. Recommendations
+
+- Track layoffs by industry every month to spot sharp increases early and adjust hiring plans.
+- Benchmark using both total layoffs and number of companies, since a few large companies can drive an industry’s total.
+- Analyze the United States separately so it does not hide patterns in other markets.
+- Do not treat a well-funded company as a guarantee of job stability.
+
+---
 
 ## 8. Conclusion
 
-The analysis shows that technology layoffs varied considerably across industries, companies, countries, and years between 2020 and 2023.
+Tech layoffs varied considerably across industries, countries and periods between 2020 and 2026, with the sharpest peak around the start of 2023. Combining SQL and Power BI made it possible to clean, analyze and visualize the data in a structured way that can support HR benchmarking and planning.
 
-Consumer, Retail, and Other were among the industries with the highest number of layoffs, while companies such as Amazon, Google, and Meta recorded some of the largest workforce reductions in the dataset.
 
-The yearly analysis also shows that the companies most affected changed over time, highlighting how workforce reductions varied across different periods and companies.
-
-The combination of SQL and Power BI provided a structured approach to cleaning, analyzing, and visualizing the dataset. The final dashboard allows users to explore layoff trends interactively and compare workforce reductions across different companies, industries, countries, and time periods.
 
